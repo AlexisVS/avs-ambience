@@ -30,4 +30,10 @@
     </execution>
   </component>
   <component name="PropertiesComponent">{}</component>
+  <component name="RunManager">
+    <configuration name="Main" type="PestRunConfigurationType">
+      <PestRunner configuration_file="$PROJECT_DIR$/phpunit.xml" scope="ConfigurationFile" use_alternative_configuration_file="true" />
+      <method v="2" />
+    </configuration>
+  </component>
 </project>
