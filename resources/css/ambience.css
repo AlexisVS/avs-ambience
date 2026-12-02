@@ -1,0 +1,86 @@
+/* Alexisvs Ambience: the weather sphere's own CSS, copied from avs-automation theme.css (lines 155-173 and 514-590).
+   The host supplies --amb-canvas and the --amb-h-* tokens (AmbienceStyleTag writes the latter). */
+.amb-scene-root {
+    --amb-halo-1: radial-gradient(70rem 50rem at 8% -5%,   oklch(var(--amb-halo-l, 0.72) calc(0.16 * var(--amb-halo-c, 1)) var(--amb-h-1, 70) / var(--amb-veil, 0.5)), transparent 62%);
+    --amb-halo-2: radial-gradient(60rem 45rem at 95% 12%,  oklch(calc(var(--amb-halo-l, 0.72) * 0.92) calc(0.17 * var(--amb-halo-c, 1)) var(--amb-h-2, 25) / calc(var(--amb-veil, 0.5) * 0.8)), transparent 62%);
+    --amb-halo-3: radial-gradient(70rem 55rem at 45% 105%, oklch(calc(var(--amb-halo-l, 0.72) * 0.97) calc(0.14 * var(--amb-halo-c, 1)) var(--amb-h-3, 300) / calc(var(--amb-veil, 0.5) * 0.75)), transparent 62%);
+    /* `--amb-dusk` is the afterglow the weather sphere paints in « météo » mode
+       (a peach or ember glow on the horizon, a lilac or indigo wash from the top);
+       transparent otherwise. It sits UNDER the halos, and in this same list so
+       that the top bar, which repaints this list, stays the page. */
+    --amb-page-halos: var(--amb-halo-1), var(--amb-halo-2), var(--amb-halo-3), var(--amb-dusk, linear-gradient(transparent, transparent));
+}
+
+/* --- The weather sphere in the ambience lab (ADR-0057) -------------------- */
+/* The scene re-composes the page's background as separate layers — canvas,
+   dusk tint, then the violet, rose and amber halos — so that a light can sit
+   behind, between or in front of them (z 8, 20, 40, 60). It sits BELOW the
+   page's own content (z-index −1) and catches no pointer. */
+.amb-scene-root {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+}
+
+.amb-scene,
+.amb-layer {
+    position: absolute;
+    inset: 0;
+}
+
+.amb-layer-base { background-color: var(--amb-canvas); z-index: 0; }
+.amb-layer-dusk { z-index: 5; background-image: var(--amb-dusk, none); }
+.amb-layer-halo-3 { background-image: var(--amb-halo-3); z-index: 10; }
+.amb-layer-halo-2 { background-image: var(--amb-halo-2); z-index: 30; }
+.amb-layer-halo-1 { background-image: var(--amb-halo-1); z-index: 50; }
+
+.amb-light {
+    position: absolute;
+    left: 0;
+    top: 0;
+    will-change: transform, opacity;
+    opacity: 0;
+}
+
+/* --- The weather sphere behind every page (ADR-0057) ----------------------- */
+/* Over the page's own background, under everything else: a fixed layer at
+   z-index −1, which paints after the root's background (the body's, propagated
+   to the canvas) and before any content. It never takes a click. It fades in once
+   the sky is known, so a page never shows a clear sky that turns to rain. */
+.amb-sky {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+    opacity: 0;
+    transition: opacity 0.9s ease-out;
+}
+
+.amb-sky[data-amb-ready] {
+    opacity: 1;
+}
+
+/* The top bar repaints the page's background to hide what scrolls under it, and
+   that paint would hide the lights too — a seam where a light meets the bar. It
+   carries a clipped copy of the lights instead, drawn by the engine at the same
+   viewport coordinates, UNDER the bar's own content (DOM order: the copy is the
+   bar's first child, the nav is positioned after it). */
+.amb-sky-mirror {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+    .amb-sky,
+    .amb-sky-mirror {
+        display: none;
+    }
+}
+
