@@ -1,16 +1,61 @@
-# alexisvs/ambience
+# Ambience
 
-The weather sphere and the seasonal ambience, copied from `avs-automation` (`app/Ambience`, `resources/js/ambience`,
-the `.amb-*` CSS) and shared with Agentic OS. Behaviour and defaults are the CRM's, unchanged (Brussels fallback included).
-Namespace `Alexisvs\Ambience` (was `App\Ambience`). Where the package is hosted is Alexis's decision: nothing here decides it.
+**A living background for Laravel applications: the interface takes the colour of the season and the hour, and a quiet weather sphere shows the real sky behind every page.**
 
-## What the package owns
+| Day, clear sky | Night, snow |
+|---|---|
+| ![The sphere by day: a soft sun over seasonal halos](docs/sphere-day.png) | ![The sphere at night: snow falling through dark halos](docs/sphere-night-snow.png) |
 
-Domain (palette, clock, weather modulation, sphere setting), Open-Meteo adapters, `SkyController`, `AmbienceChrome`,
-`AmbienceStyleTag`, the view `ambience::sky`, the JS engine (`resources/js`), the CSS (`resources/css/ambience.css`),
-the route, and its tests. It stores nothing and imports no `User` model, no Filament.
+Ambience paints; it never decides. It moves hue and chroma only, never lightness, so contrast and legibility stay
+the host's. Built for (and extracted from) an agency CRM and its agent OS, it is a Laravel package with no
+database of its own.
 
-## What the host does (adoption steps)
+## What it does
+
+- **A seasonal palette from the clock alone.** Seven CSS custom properties (`--amb-h-*`, `--amb-chroma`,
+  `--amb-veil-base`) follow the season and the time of day, written as numbers into one inline `<style>` tag.
+  With no network at all, the clock still produces a full palette.
+- **Weather that modulates, never replaces.** Cloud cover and precipitation soften the palette. The forecast
+  comes from [Open-Meteo](https://open-meteo.com) (free, no key, no account), fetched by the server and cached:
+  the browser never talks to the provider.
+- **The weather sphere.** A WebGL2 scene behind the page: sun and moon placed by real astronomy (SunCalc formulas,
+  moon phase and bright limb), 19 sky states from clear to severe thunderstorm, rain, snow and hail that follow the
+  wind, and lightning. Two densities (discreet, immersive) or off.
+- **A « weather » theme mode.** Light or dark decided by the sun at the person's place, before the first paint,
+  so a page at night never flashes light first.
+- **Pinned moments.** Freeze the ambience on a named instant (winter morning, summer afternoon, autumn dusk…);
+  a pinned moment ignores the weather.
+- **Safe by construction.** Lightning respects WCAG 2.3.1 (at most two flashes in any second, soft envelopes, no
+  red). Under `prefers-reduced-motion` it redraws once a second. It disappears under `prefers-contrast: more` and forced colours, and never takes a click.
+  Coordinates sent to the browser are rounded to a tenth of a degree (about a city).
+
+## Requirements
+
+PHP 8.4+, Laravel 13, Vite. Node is only needed to run the astronomy checks.
+
+## Installation
+
+```bash
+composer config repositories.ambience vcs https://github.com/AlexisVS/avs-ambience
+composer require alexisvs/ambience:dev-main
+```
+
+The service provider is auto-discovered. Then bind the one contract the package leaves to you, where your
+preferences live:
+
+```php
+use Alexisvs\Ambience\AmbiencePreferences;
+
+$this->app->bind(AmbiencePreferences::class, MyAmbiencePreferences::class);
+```
+
+`AmbiencePreferences` answers four questions about whoever is looking: `pinnedMoment()`, `weatherLocation()`,
+`placeName()` and `sphereSetting()`. No pin and no place are valid answers: the defaults simply follow the world.
+
+Render the tokens in your `<head>` with `app(AmbienceStyleTag::class)()`, and the sphere with
+`app(AmbienceChrome::class)->head()` and `->body()`. The detailed steps follow.
+
+## Adoption steps in detail
 
 1. Require it: a Composer `path` repository to the package folder, then `composer require alexisvs/ambience:@dev`.
    The provider is auto-discovered (`extra.laravel.providers`). With `"options": {"symlink": false}` the package is copied into `vendor/`
@@ -37,3 +82,7 @@ the route, and its tests. It stores nothing and imports no `User` model, no Fila
 ## Tests
 
 `composer install && vendor/bin/pest`, and `node scripts/verify-ambience-astronomy.mjs` (needs Node; the PHP test skips without it).
+
+## License
+
+Proprietary. The source is public to read; reuse needs the author's permission.
