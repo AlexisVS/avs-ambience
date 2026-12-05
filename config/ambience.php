@@ -25,4 +25,12 @@ return [
         'name' => 'ambience.sky',
         'middleware' => ['web', 'auth'],
     ],
+
+    /*
+     * The Vite entry the sphere's view loads. The default is the copy published by
+     * `vendor:publish --tag=ambience-js`; a host that imports the engine straight from
+     * the package names `vendor/alexisvs/ambience/resources/js/app.js` instead (and
+     * lists that same path in its Vite inputs), so no copy of the engine lives in it.
+     */
+    'vite_entry' => 'resources/js/ambience/app.js',
 ];

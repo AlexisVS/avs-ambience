@@ -26,7 +26,9 @@ the route, and its tests. It stores nothing and imports no `User` model, no Fila
    `AmbienceChrome` builds the sky URL from that name.
 5. Views: `AmbienceChrome::body()` renders `ambience::sky` (replaces the CRM's `filament.ambience.sky`).
    `AmbienceChrome::head()` inlines `head-theme.js` from the package.
-6. Assets: `php artisan vendor:publish --tag=ambience-js` (to `resources/js/ambience`, the host's Vite then loads `app.js`;
+6. Assets, one of two ways. Either import them from the package, with no copy in the host: set `ambience.vite_entry` to
+   `vendor/alexisvs/ambience/resources/js/app.js`, list that path in the host's Vite inputs, and `@import` `vendor/alexisvs/ambience/resources/css/ambience.css`
+   from the host's stylesheet (the CRM does this). Or publish them: `php artisan vendor:publish --tag=ambience-js` (to `resources/js/ambience`, the host's Vite then loads `app.js`;
    `app.js` imports its sibling modules) and `--tag=ambience-css` (to `resources/css/ambience.css`, which replaces the `.amb-*` blocks
    of the CRM's `theme.css`). The host supplies `--amb-canvas` and the `--amb-h-*` tokens' consumers; `AmbienceStyleTag` writes the tokens.
 7. The theme key written by `app.js` and `head-theme.js` is `filament:theme:mode` (CRM). A host with another theme store (the OS reads `data-theme`)

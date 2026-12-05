@@ -14,4 +14,4 @@
         aria-hidden="true"
     ></div>
 @endif
-@vite('resources/js/ambience/app.js')
+@vite(config('ambience.vite_entry', 'resources/js/ambience/app.js'))
