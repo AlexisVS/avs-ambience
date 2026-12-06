@@ -12,7 +12,8 @@
  * The sun's altitude is the same law as `astronomy.js` (SunCalc, mean longitude
  * of date, Bennett's refraction), in plain ES5 so that it can be inlined;
  * `scripts/verify-ambience-astronomy.mjs` holds the two to the same values.
- * `window.avsAmbienceWhere` carries the profile's place rounded to ≈ 10 km.
+ * `window.avsAmbienceWhere` carries the profile's place rounded to ≈ 10 km;
+ * `window.avsAmbienceAt`, a pinned moment as a wall-clock time, or null.
  */
 (function () {
     var RAD = Math.PI / 180;
@@ -69,9 +70,18 @@
 
     var where = window.avsAmbienceWhere || { latitude: 50.85, longitude: 4.35 };
 
+    /* Same reading as sky.js pinnedDate(): the browser's own time zone. */
+    function pinnedDate(value) {
+        var parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || '');
+
+        return parts ? new Date(+parts[1], +parts[2] - 1, +parts[3], +parts[4], +parts[5]) : null;
+    }
+
+    var pinned = pinnedDate(window.avsAmbienceAt);
+
     /* The theme the sun asks for now, remembered for the hysteresis, written where Filament reads. */
     function now() {
-        var theme = decide(sunAltitude(new Date(), where.latitude, where.longitude), read(WEATHER_KEY));
+        var theme = decide(sunAltitude(pinned || new Date(), where.latitude, where.longitude), read(WEATHER_KEY));
         write(WEATHER_KEY, theme);
         write(FILAMENT_KEY, theme);
 

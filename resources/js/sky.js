@@ -309,3 +309,24 @@ export function dateOfDay(year, dayNumber) {
 
     return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
+
+/*
+ * A pinned moment (AmbienceChrome) is a wall-clock time, "2025-09-21T20:00",
+ * read in the browser's own time zone: "autumn dusk" is dusk where the person is.
+ */
+export function pinnedDate(value) {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value ?? '');
+
+    return parts ? new Date(+parts[1], +parts[2] - 1, +parts[3], +parts[4], +parts[5]) : null;
+}
+
+export const skyPlaceKey = (place) => `${place.latitude},${place.longitude}`;
+
+/* A cached sky serves only the place it was fetched for: a new city is a new sky at once. */
+export function cachedSkyFor(entry, place, now, maxAgeMs) {
+    if (!entry || entry.place !== skyPlaceKey(place) || now - entry.fetchedAt >= maxAgeMs) {
+        return null;
+    }
+
+    return entry.body;
+}

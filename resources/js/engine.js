@@ -566,8 +566,10 @@ export function createSphere(root, { stage = 'lab', inputs, onFrame, onTheme, in
         onFrame?.({ lights, sky, mix, theme, planes: surface.planes(), engine: renderer ? 'webgl2' : 'css', reduced, sample: input.sample, lively: state.lively });
     }
 
+    let destroyed = false;
+
     function start() {
-        if (state.running) {
+        if (destroyed || state.running) {
             return;
         }
 
@@ -582,11 +584,20 @@ export function createSphere(root, { stage = 'lab', inputs, onFrame, onTheme, in
     }
 
     /* A hidden tab costs nothing: some browsers keep rAF alive, so stop it ourselves. */
-    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+    const followVisibility = () => (document.hidden ? stop() : start());
+    document.addEventListener('visibilitychange', followVisibility);
+
+    /* stop() pauses (a visible tab starts it again); destroy() ends it: nothing restarts it. */
+    function destroy() {
+        destroyed = true;
+        stop();
+        document.removeEventListener('visibilitychange', followVisibility);
+    }
 
     return {
         start,
         stop,
+        destroy,
         engine: renderer ? 'webgl2' : 'css',
         resetSmoothing: () => {
             state.smoothed = null;

@@ -7,6 +7,7 @@ namespace Alexisvs\Ambience\Infrastructure;
 use Alexisvs\Ambience\GeoPoint;
 use Alexisvs\Ambience\Place;
 use Alexisvs\Ambience\PlaceSearch;
+use Alexisvs\Ambience\PlaceSearchUnavailable;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -20,7 +21,11 @@ final readonly class OpenMeteoPlaceSearch implements PlaceSearch
 {
     private const string ENDPOINT = 'https://geocoding-api.open-meteo.com/v1/search';
 
-    /** @return list<Place> */
+    /**
+     * @return list<Place>
+     *
+     * @throws PlaceSearchUnavailable
+     */
     public function matching(string $query): array
     {
         if (mb_strlen(trim($query)) < 2) {
@@ -34,18 +39,19 @@ final readonly class OpenMeteoPlaceSearch implements PlaceSearch
                 'language' => 'fr',
                 'format' => 'json',
             ]);
-        } catch (Throwable) {
-            return [];
+        } catch (Throwable $failure) {
+            throw new PlaceSearchUnavailable('The place service could not be reached.', previous: $failure);
         }
 
         if (! $response->successful()) {
-            return [];
+            throw new PlaceSearchUnavailable("The place service answered {$response->status()}.");
         }
 
-        $results = $response->json('results');
+        /* Open-Meteo leaves `results` out when nothing matches. */
+        $results = $response->json('results', []);
 
         if (! is_array($results)) {
-            return [];
+            throw new PlaceSearchUnavailable('The place service answered something unreadable.');
         }
 
         $places = [];

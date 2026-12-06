@@ -10,11 +10,14 @@
  *     and antisolar glow of the person's place, carrying the real sky of the
  *     quarter-hour, over the page's background and under its content.
  *
+ * A pinned moment (data-pinned, window.avsAmbienceAt) freezes both on that
+ * instant, under a clear sky: no weather is fetched for it.
+ *
  * The laboratory runs its own sphere; on its page this file does nothing.
  */
 
 import { sunPosition } from './astronomy.js';
-import { interfaceTheme } from './sky.js';
+import { cachedSkyFor, interfaceTheme, pinnedDate, skyPlaceKey } from './sky.js';
 import { interpolateSeries, presetSample } from './weather.js';
 
 const MODE_KEY = 'avs:theme:mode';
@@ -75,13 +78,13 @@ function where(root) {
 }
 
 /* Without the sphere the theme still follows the sun, checked once a minute. */
-function driveThemeAlone(place) {
+function driveThemeAlone(place, pinned) {
     const check = () => {
         if (currentMode() !== 'weather' || document.hidden) {
             return;
         }
 
-        const altitude = sunPosition(new Date(), place.latitude, place.longitude).altitude;
+        const altitude = sunPosition(pinned ?? new Date(), place.latitude, place.longitude).altitude;
         applyWeatherTheme(interfaceTheme(altitude, read('localStorage', WEATHER_KEY)));
     };
 
@@ -90,7 +93,7 @@ function driveThemeAlone(place) {
     setInterval(check, THEME_CHECK_MS);
 }
 
-async function fetchSky(url) {
+async function fetchSky(url, place) {
     const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
 
     if (!response.ok) {
@@ -98,22 +101,20 @@ async function fetchSky(url) {
     }
 
     const body = await response.json();
-    write('sessionStorage', SKY_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), body }));
+    write('sessionStorage', SKY_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), place: skyPlaceKey(place), body }));
 
     return body;
 }
 
-function cachedSky() {
+function cachedSky(place) {
     try {
-        const cached = JSON.parse(read('sessionStorage', SKY_CACHE_KEY) ?? 'null');
-
-        return cached && Date.now() - cached.fetchedAt < SKY_CACHE_MS ? cached.body : null;
+        return cachedSkyFor(JSON.parse(read('sessionStorage', SKY_CACHE_KEY) ?? 'null'), place, Date.now(), SKY_CACHE_MS);
     } catch {
         return null;
     }
 }
 
-async function bootSphere(root, place) {
+async function bootSphere(root, place, pinned) {
     const { createSphere } = await import('./engine.js');
     const data = { weather: null, ...place };
     const density = root.dataset.density === 'immersion' ? 'immersion' : 'application';
@@ -136,7 +137,8 @@ async function bootSphere(root, place) {
         }
     };
 
-    const cached = cachedSky();
+    const skyUrl = pinned ? null : root.dataset.skyUrl;
+    const cached = skyUrl ? cachedSky(place) : null;
     let lastFrame = null;
 
     if (cached) {
@@ -148,7 +150,7 @@ async function bootSphere(root, place) {
         themesBackground: false,
         initialTheme: read('localStorage', WEATHER_KEY),
         inputs: () => {
-            const date = new Date();
+            const date = pinned ?? new Date();
             const sample = data.weather
                 ? interpolateSeries(data.weather.series, data.weather.current, date.valueOf() / 1000)
                 : presetSample('clear');
@@ -167,10 +169,10 @@ async function bootSphere(root, place) {
 
     const ready = () => root.setAttribute('data-amb-ready', '');
 
-    if (cached || !root.dataset.skyUrl) {
+    if (cached || !skyUrl) {
         ready();
     } else {
-        fetchSky(root.dataset.skyUrl)
+        fetchSky(skyUrl, place)
             .then((body) => {
                 accept(body);
                 sphere.resetSmoothing();
@@ -179,15 +181,22 @@ async function bootSphere(root, place) {
             .finally(ready);
     }
 
-    setInterval(() => {
-        if (!document.hidden && root.dataset.skyUrl) {
-            fetchSky(root.dataset.skyUrl).then(accept).catch(() => {});
+    const refresh = setInterval(() => {
+        if (!document.hidden && skyUrl) {
+            fetchSky(skyUrl, place).then(accept).catch(() => {});
         }
     }, SKY_CACHE_MS);
 
     sphere.start();
+
+    /* A page replaced in place (an expired session's 419) ends the sphere for good: destroy(). */
+    const destroy = () => {
+        clearInterval(refresh);
+        sphere.destroy();
+    };
+
     /* For the verification scripts: the sky the last frame drew. */
-    window.ambienceSphere = { sphere, data, get mode() { return mode; }, get lastFrame() { return lastFrame; } };
+    window.ambienceSphere = { sphere, data, destroy, get mode() { return mode; }, get lastFrame() { return lastFrame; } };
 }
 
 function boot() {
@@ -197,16 +206,17 @@ function boot() {
 
     const root = document.querySelector('[data-amb-sky]');
     const place = where(root);
+    const pinned = pinnedDate(root?.dataset.pinned ?? window.avsAmbienceAt);
 
     if (!root) {
-        driveThemeAlone(place);
+        driveThemeAlone(place, pinned);
 
         return;
     }
 
-    bootSphere(root, place).catch((error) => {
+    bootSphere(root, place, pinned).catch((error) => {
         console.warn('Sphère météo : démarrage impossible.', error);
-        driveThemeAlone(place);
+        driveThemeAlone(place, pinned);
     });
 }
 

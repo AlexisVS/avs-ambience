@@ -69,19 +69,28 @@ Render the tokens in your `<head>` with `app(AmbienceStyleTag::class)()`, and th
 4. Route `ambience/sky` (name `ambience.sky`, middleware `web`, `auth`) is registered by the package. A host that registers it itself
    (the CRM, inside its Filament panel) sets `ambience.route.register` = `false` and `ambience.route.name` = `filament.admin.ambience.sky`;
    `AmbienceChrome` builds the sky URL from that name.
-5. Views: `AmbienceChrome::body()` renders `ambience::sky` (replaces the CRM's `filament.ambience.sky`).
-   `AmbienceChrome::head()` inlines `head-theme.js` from the package.
+5. Views: `AmbienceChrome::body()` renders `ambience::sky`, the layer plus the engine through Vite.
+   A host without Vite passes the engine's URLs instead — `body(engineUrl: …, stylesheetUrl: …)` — and gets a
+   `<script type="module">` (the engine is plain ES modules, no dependency). A host that loads the engine itself
+   renders `ambience::layer` alone. `AmbienceChrome::head()` inlines `head-theme.js` from the package.
+   Both take a CSP nonce (`head($nonce)`, `body(nonce: …)`); without one they use `Vite::cspNonce()`, if set.
+   A pinned moment reaches the browser as a wall-clock time (`data-pinned`, `window.avsAmbienceAt`): the sphere and
+   the theme freeze on it, under a clear sky, read in the browser's own time zone.
 6. Assets, one of two ways. Either import them from the package, with no copy in the host: set `ambience.vite_entry` to
    `vendor/alexisvs/ambience/resources/js/app.js`, list that path in the host's Vite inputs, and `@import` `vendor/alexisvs/ambience/resources/css/ambience.css`
    from the host's stylesheet (the CRM does this). Or publish them: `php artisan vendor:publish --tag=ambience-js` (to `resources/js/ambience`, the host's Vite then loads `app.js`;
    `app.js` imports its sibling modules) and `--tag=ambience-css` (to `resources/css/ambience.css`, which replaces the `.amb-*` blocks
    of the CRM's `theme.css`). The host supplies `--amb-canvas` and the `--amb-h-*` tokens' consumers; `AmbienceStyleTag` writes the tokens.
-7. The theme key written by `app.js` and `head-theme.js` is `filament:theme:mode` (CRM). A host with another theme store (the OS reads `data-theme`)
+7. `PlaceSearch::matching()` answers an empty list when nothing matches and throws `PlaceSearchUnavailable` when the
+   service fails: tell the person to try again rather than "no such place".
+8. Ending the sphere for good (a page replaced in place): `window.ambienceSphere.destroy()`, or `destroy()` on what
+   `createSphere()` returns. `stop()` only pauses: a tab shown again starts it.
+9. The theme key written by `app.js` and `head-theme.js` is `filament:theme:mode` (CRM). A host with another theme store (the OS reads `data-theme`)
    adapts those two files.
 
 ## Tests
 
-`composer install && vendor/bin/pest`, and `node scripts/verify-ambience-astronomy.mjs` (needs Node; the PHP test skips without it).
+`composer install && vendor/bin/pest`, and `node --test tests/js/` (needs Node 18+, no dependency) for the browser-side helpers.
 
 ## License
 

@@ -1,17 +1,14 @@
 {{--
-    The weather sphere behind every page (ADR-0057): a fixed layer over the page's
-    own background and under its content. Absent when the profile switched it
-    off — the script still loads, for the « météo » theme mode.
+    The layer and the engine. The script loads even when the sphere is off, for
+    the « météo » theme mode: through Vite, or from the URLs a host without Vite
+    names (AmbienceChrome::body()).
 --}}
-@if ($shown)
-    <div
-        class="amb-sky"
-        data-amb-sky
-        data-density="{{ $density }}"
-        data-latitude="{{ $latitude }}"
-        data-longitude="{{ $longitude }}"
-        @if ($skyUrl) data-sky-url="{{ $skyUrl }}" @endif
-        aria-hidden="true"
-    ></div>
+@include('ambience::layer')
+@if ($engineUrl ?? null)
+    @if ($stylesheetUrl ?? null)
+        <link rel="stylesheet" href="{{ $stylesheetUrl }}"@if ($nonce ?? null) nonce="{{ $nonce }}"@endif>
+    @endif
+    <script type="module" src="{{ $engineUrl }}"@if ($nonce ?? null) nonce="{{ $nonce }}"@endif></script>
+@else
+    @vite(config('ambience.vite_entry', 'resources/js/ambience/app.js'))
 @endif
-@vite(config('ambience.vite_entry', 'resources/js/ambience/app.js'))
