@@ -88,6 +88,22 @@ export function sunColour(altitude) {
     return { l: last[1], c: last[2], h: last[3] };
 }
 
+/*
+ * The sun of the light theme: a soft disc of pale light, filled to its centre.
+ * It used to be a ring of coloured veil, darker than the page so as to be seen —
+ * a hollow sun read as a loading ring, in the very amber of the host's « yours »
+ * accent. The disc is seen by its colour instead: paler than any accent
+ * (L ≥ 0.86, C ≤ 0.13) yet never white, in the sun's own hue. A grey sky still
+ * darkens and greys it, never paler: the one thing on screen that says « grey ».
+ */
+export function sunDiscColour(colour, sky) {
+    return {
+        l: lerp(0.9, 0.74, clamp01(sky.cloud * 1.1)) - 0.08 * sky.storm,
+        c: Math.max(0.02, Math.min(0.13, colour.c * 1.2 + 0.04) * (1 - 0.55 * sky.cloud)),
+        h: colour.h,
+    };
+}
+
 /* OKLCH → linear sRGB (Björn Ottosson's OKLab matrices). */
 export function oklchToLinear({ l, c, h }) {
     const a = c * Math.cos((h * Math.PI) / 180);

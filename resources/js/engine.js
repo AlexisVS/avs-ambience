@@ -16,7 +16,7 @@
  */
 
 import { createRenderer, EXTENT } from './renderer.js';
-import { backgroundMix, BACKGROUND_GLIDE_SECONDS, blendHue, canvasColour, clamp01, duskGradient, interfaceTheme, lerp, oklchToLinearInGamut, skyAt, smoothstep } from './sky.js';
+import { backgroundMix, BACKGROUND_GLIDE_SECONDS, blendHue, canvasColour, clamp01, duskGradient, interfaceTheme, lerp, oklchToLinearInGamut, skyAt, smoothstep, sunDiscColour } from './sky.js';
 import { approach, COLUMN_METRES, PLANES, planeFor, readableDrift, visualTargets } from './weather.js';
 import { boltChannel, nextStrikeDelay, seededRandom, strikeEnvelope } from './lightning.js';
 
@@ -89,7 +89,7 @@ function tintedColour(base, kind, sky) {
 }
 
 /*
- * The light theme's ring is a coloured veil on a pale page: it must stay darker
+ * The light theme's ring (the moon, the glow) is a coloured veil on a pale page: it must stay darker
  * than the page to be seen at all. A grey sky makes it darker still, never paler —
  * by an overcast noon the ring is the one thing on screen that says « grey ».
  */
@@ -106,6 +106,12 @@ function fallbackGradient(light, dark) {
     const ring = toSrgb(light.ringRgb).map((v) => Math.round(v * 255)).join(' ');
     const w = light.weight;
     const pct = (k) => `${((k / EXTENT) * 100).toFixed(1)}%`;
+
+    if (!dark && light.discRgb) {
+        const disc = light.discRgb.map((v) => Math.round(v * 255)).join(' ');
+
+        return `radial-gradient(circle closest-side, rgb(${disc} / ${(0.78 * w).toFixed(3)}) 0%, rgb(${disc} / ${(0.55 * w).toFixed(3)}) ${pct(0.6)}, rgb(${disc} / ${(0.16 * w).toFixed(3)}) ${pct(1.15)}, transparent ${pct(1.8)})`;
+    }
 
     return dark
         ? `radial-gradient(circle closest-side, rgb(${body} / ${(0.7 * w).toFixed(3)}) 0%, rgb(${body} / ${(0.42 * w).toFixed(3)}) ${pct(0.7)}, rgb(${body} / ${(0.12 * w).toFixed(3)}) ${pct(1.25)}, transparent ${pct(2.4)})`
@@ -550,6 +556,7 @@ export function createSphere(root, { stage = 'lab', inputs, onFrame, onTheme, in
             const colour = tintedColour(light.colour, name, sky);
             light.bodyRgb = toSrgb(oklchToLinearInGamut(colour));
             light.ringRgb = toSrgb(oklchToLinearInGamut(ringColour(colour, sky)));
+            light.discRgb = name === 'sun' ? toSrgb(oklchToLinearInGamut(sunDiscColour(colour, sky))) : null;
             light.intensity = INTENSITY[name];
             light.seed = seeds[name];
 

@@ -8,8 +8,8 @@
  * lets a light sit at two depths at once while it crosses between halos (the
  * same image drawn into two canvases, faded against each other).
  *
- * Never solid. In the light theme a light is a ring of coloured veil, blurred on
- * both sides; in the dark theme a translucent body of light with a super-gaussian
+ * Never solid. In the light theme the moon and the glow are a ring of coloured
+ * veil, blurred on both sides, and the sun a soft disc of pale light; in the dark theme a translucent body of light with a super-gaussian
  * profile — full at the centre, no edge anywhere. Particles are drawn INSIDE the
  * light and fade towards its rim through the same soft mask, so nothing is ever
  * cut by a hard circle. A triangular ±1/255 dither kills the banding browsers
@@ -41,6 +41,7 @@ uniform float uWeight;
 uniform int uKind;
 uniform vec3 uBody;
 uniform vec3 uRing;
+uniform vec3 uDisc;
 uniform float uLight;
 uniform float uSoft;
 uniform float uCloud;
@@ -145,8 +146,15 @@ void main() {
     /* A grey sky fills the ring into a diffuse disc: still a light, never a hole. */
     float centre = (0.06 + 0.3 * uSoft) * (1.0 - smoothstep(0.0, 1.0 + 0.2 * uSoft, r));
     float outer = 0.10 * exp(-pow((r - 1.15) / 0.4, 2.0));
-    float lightAlpha = (0.62 * ring * mix(0.3, 1.0, lit) + centre * lit + outer) * light;
-    vec3 lightRgb = uRing * lightAlpha;
+    float ringAlpha = (0.62 * ring * mix(0.3, 1.0, lit) + centre * lit + outer) * light;
+
+    /* The sun alone is a soft disc instead (sunDiscColour): full at the centre, no rim, no hole. */
+    float disc = exp(-pow(r / 0.95, mix(2.6, 2.0, uSoft)));
+    float discAlpha = (0.78 * disc + 0.12 * exp(-pow(r / 1.6, 2.0))) * light;
+
+    float isSun = uKind == 0 ? 1.0 : 0.0;
+    float lightAlpha = mix(ringAlpha, discAlpha, isSun);
+    vec3 lightRgb = mix(uRing, uDisc, isSun) * lightAlpha;
 
     vec3 rgb = mix(lightRgb, darkRgb, uDark);
     float alpha = mix(lightAlpha, darkAlpha, uDark);
@@ -441,6 +449,7 @@ export function createRenderer() {
         gl.uniform1i(u.uKind, light.kind === 'moon' ? 1 : light.kind === 'glow' ? 2 : 0);
         gl.uniform3fv(u.uBody, light.bodyRgb);
         gl.uniform3fv(u.uRing, light.ringRgb);
+        gl.uniform3fv(u.uDisc, light.discRgb ?? light.ringRgb);
         gl.uniform1f(u.uLight, sky.light * light.intensity);
         gl.uniform1f(u.uSoft, Math.min(1, sky.softness + (light.kind === 'glow' ? 0.8 : 0)));
         gl.uniform1f(u.uCloud, sky.cloud);
