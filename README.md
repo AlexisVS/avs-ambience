@@ -85,8 +85,10 @@ Render the tokens in your `<head>` with `app(AmbienceStyleTag::class)()`, and th
    service fails: tell the person to try again rather than "no such place".
 8. Ending the sphere for good (a page replaced in place): `window.ambienceSphere.destroy()`, or `destroy()` on what
    `createSphere()` returns. `stop()` only pauses: a tab shown again starts it.
-9. The theme key written by `app.js` and `head-theme.js` is `filament:theme:mode` (CRM). A host with another theme store (the OS reads `data-theme`)
-   adapts those two files.
+9. The sphere draws for the theme the page shows: `data-theme="dark|light"` on `<html>`, else Filament's `.dark` class,
+   else the stored `filament:theme:mode`, `--default-theme-mode`, then the system. A host that switches its theme in place
+   needs nothing more: the sphere watches those two attributes. The « weather » mode alone writes `filament:theme:mode`
+   (`app.js`, `head-theme.js`): a host with another theme store adapts those two files to offer it.
 
 ## Tests
 

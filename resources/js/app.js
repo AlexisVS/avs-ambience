@@ -17,7 +17,7 @@
  */
 
 import { sunPosition } from './astronomy.js';
-import { cachedSkyFor, interfaceTheme, pinnedDate, skyPlaceKey } from './sky.js';
+import { cachedSkyFor, displayedThemeMode, interfaceTheme, pinnedDate, skyPlaceKey } from './sky.js';
 import { interpolateSeries, presetSample } from './weather.js';
 
 const MODE_KEY = 'avs:theme:mode';
@@ -46,7 +46,15 @@ const write = (store, key, value) => {
 const defaultMode = () => getComputedStyle(document.documentElement).getPropertyValue('--default-theme-mode').trim() || 'system';
 
 export function currentMode() {
-    return read('localStorage', MODE_KEY) === 'weather' ? 'weather' : read('localStorage', FILAMENT_KEY) ?? defaultMode();
+    const html = document.documentElement;
+
+    return displayedThemeMode({
+        weather: read('localStorage', MODE_KEY) === 'weather',
+        dataTheme: html.getAttribute('data-theme'),
+        darkClass: html.classList.contains('dark'),
+        stored: read('localStorage', FILAMENT_KEY),
+        fallback: defaultMode(),
+    });
 }
 
 /*
@@ -127,6 +135,8 @@ async function bootSphere(root, place, pinned) {
     window.addEventListener('theme-changed', () => queueMicrotask(refreshMode));
     window.addEventListener('avs-theme-mode', refreshMode);
     window.addEventListener('storage', refreshMode);
+    /* A host that switches its theme in place, without telling us (the OS's data-theme). */
+    new MutationObserver(refreshMode).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
 
     const accept = (body) => {
         data.weather = body?.weather ?? null;

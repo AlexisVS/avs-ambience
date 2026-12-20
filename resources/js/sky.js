@@ -223,6 +223,30 @@ export function interfaceTheme(sunAltitude, previous) {
 }
 
 /*
+ * The theme the sphere draws for is the one the page SHOWS, not the system's:
+ * a host that keeps its own choice puts it on <html> — `data-theme="dark|light"`
+ * (the OS), or Filament's `.dark` class (the CRM) — and a light page under a
+ * dark system got the dark sphere. Only a page that shows nothing falls back to
+ * its stored mode, its default, then the system. The weather mode stays the
+ * sun's: the sphere itself decides the page's theme there.
+ */
+export function displayedThemeMode({ weather = false, dataTheme = null, darkClass = false, stored = null, fallback = '' } = {}) {
+    if (weather) {
+        return 'weather';
+    }
+
+    if (dataTheme === 'dark' || dataTheme === 'light') {
+        return dataTheme;
+    }
+
+    if (darkClass) {
+        return 'dark';
+    }
+
+    return stored || fallback || 'system';
+}
+
+/*
  * The three lights. Weights:
  *   sun   smoothstep(−10°, −2°, alt): below the horizon it sinks off the bottom of
  *         the screen as an afterglow rather than vanishing;
