@@ -104,6 +104,20 @@ export function sunDiscColour(colour, sky) {
     };
 }
 
+/*
+ * The moon and the glow of the light theme: soft discs of cold, pale light, in
+ * their own blue hue — half a wheel from the sun and from any amber accent. A
+ * little darker than the sun's disc: a night light on a pale page is seen by
+ * its colour or not at all. A grey sky darkens and greys them, never paler.
+ */
+export function nightDiscColour(colour, sky) {
+    return {
+        l: lerp(0.84, 0.72, clamp01(sky.cloud * 1.1)) - 0.08 * sky.storm,
+        c: Math.max(0.02, Math.min(0.08, colour.c * 1.2 + 0.03) * (1 - 0.55 * sky.cloud)),
+        h: colour.h,
+    };
+}
+
 /* OKLCH → linear sRGB (Björn Ottosson's OKLab matrices). */
 export function oklchToLinear({ l, c, h }) {
     const a = c * Math.cos((h * Math.PI) / 180);

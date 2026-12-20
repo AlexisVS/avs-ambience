@@ -8,8 +8,8 @@
  * lets a light sit at two depths at once while it crosses between halos (the
  * same image drawn into two canvases, faded against each other).
  *
- * Never solid. In the light theme the moon and the glow are a ring of coloured
- * veil, blurred on both sides, and the sun a soft disc of pale light; in the dark theme a translucent body of light with a super-gaussian
+ * Never solid, never a ring. In the light theme a light is a soft disc of pale
+ * colour; in the dark theme a translucent body of light with a super-gaussian
  * profile — full at the centre, no edge anywhere. Particles are drawn INSIDE the
  * light and fade towards its rim through the same soft mask, so nothing is ever
  * cut by a hard circle. A triangular ±1/255 dither kills the banding browsers
@@ -18,6 +18,48 @@
 
 export const EXTENT = 3.0;
 export const MAX_SEGMENTS = 48;
+export const DARK_ALPHA = 0.22;
+export const MOON_UNLIT_FLOOR = 0.15;
+export const MOON_SHADE_REACH = 1.0;
+
+const mix = (a, b, t) => a + (b - a) * t;
+
+/* How soft a light's outline is: the sky's softness, and the glow always near-gaussian. */
+export const lightSoftness = (kind, sky) => Math.min(1, sky.softness + (kind === 'glow' ? 0.8 : 0));
+
+/*
+ * The radial profile of a light, per theme: two terms `amplitude · exp(−(r/scale)^power)`,
+ * each centred on the light, so the profile is full at the centre and only fades
+ * outwards — never a ring (Alexis, 2026-12-20: « faut pas d'anneaux »). The light
+ * theme used to draw a ring of coloured veil, darker than the page so as to be
+ * seen; its lights are now soft discs, seen by their colour (sky.js, *DiscColour).
+ * The dark theme's terms are the body of light it always drew.
+ */
+export function radialTerms(kind, soft) {
+    const bloom = (kind === 'moon' ? 0.32 : 0.25) * (1 + 0.7 * soft);
+    const dark = [
+        [0.62, kind === 'moon' ? 1.05 : 1.0, mix(kind === 'sun' ? 3.2 : 2.3, 2.0, soft)],
+        [0.62 * bloom, 1.7, 2.0],
+    ];
+    const light = {
+        sun: [[0.78, 0.95, mix(2.6, 2.0, soft)], [0.12, 1.6, 2.0]],
+        moon: [[0.78, 0.9, mix(2.6, 2.0, soft)], [0.1, 1.5, 2.0]],
+        glow: [[0.45, 1.1, 2.0], [0.12, 1.8, 2.0]],
+    }[kind];
+
+    return { light, dark };
+}
+
+/* The moon's shade along a ray, in both themes, for a rim lit `rimLit` (0 to 1) in that direction: it only falls. */
+export function moonShade(rimLit, r) {
+    const t = Math.max(0, Math.min(1, r / MOON_SHADE_REACH));
+
+    return 1 - (1 - MOON_UNLIT_FLOOR) * (1 - rimLit) * t * t * (3 - 2 * t);
+}
+
+export function radialEnvelope(terms, r) {
+    return terms.reduce((sum, [amplitude, scale, power]) => sum + amplitude * Math.exp(-((r / scale) ** power)), 0);
+}
 
 const BODY_VERTEX = `#version 300 es
 out vec2 vUv;
@@ -27,7 +69,7 @@ void main() {
     vUv = gl_Position.xy;
 }`;
 
-const BODY_FRAGMENT = `#version 300 es
+export const BODY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vUv;
@@ -40,8 +82,10 @@ uniform float uDark;
 uniform float uWeight;
 uniform int uKind;
 uniform vec3 uBody;
-uniform vec3 uRing;
+uniform vec3 uTint;
 uniform vec3 uDisc;
+uniform vec3 uLightTerms[2];
+uniform vec3 uDarkTerms[2];
 uniform float uLight;
 uniform float uSoft;
 uniform float uCloud;
@@ -72,6 +116,44 @@ float noise(vec2 p) {
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+/*
+ * How lit a point of the moon is, 0 to 1 (1 for the sun and the glow): lit from
+ * the sun's side, with a soft terminator. On the disc the terminator is placed in
+ * LONGITUDE on the lunar sphere — θ = asin(x′ / √(1 − y′²)) against the phase
+ * angle — so only the boundary between day and night is soft: no limb darkening,
+ * no hard rim. Around the disc the glow follows the limb it faces through a
+ * smooth function of direction (asin of x′ alone), and the two are blended over a
+ * band across the rim — the cusps never draw a line through the sky.
+ */
+float moonLit(vec2 p) {
+    if (uKind != 1) {
+        return 1.0;
+    }
+    vec2 q = p / 0.86;
+    float rq = length(q);
+    vec2 towards = normalize(vec2(uLimb.x, -uLimb.y) + vec2(1e-5));
+    float softness = 0.32;
+    float threshold = (uPhaseAngle - 1.5707963) * (1.0 + 2.0 * softness / 3.1415927);
+    vec2 inner = q / max(rq, 0.98);
+    float along = dot(inner, towards);
+    float across = dot(inner, vec2(-towards.y, towards.x));
+    float longitude = asin(clamp(along / sqrt(max(1.0 - across * across, 0.09)), -1.0, 1.0));
+    float onDisc = smoothstep(threshold - softness, threshold + softness, longitude);
+    float direction = asin(clamp(dot(q / max(rq, 1e-4), towards), -1.0, 1.0));
+    float aroundThreshold = (uPhaseAngle - 1.5707963) * (1.0 + 4.0 * softness / 3.1415927);
+    float around = smoothstep(aroundThreshold - 2.0 * softness, aroundThreshold + 2.0 * softness, direction);
+    return mix(onDisc, around, smoothstep(0.6, 1.1, rq));
+}
+
+/* A light's radial profile: a sum of terms all centred on it, so it can only fade outwards (radialTerms). */
+float envelope(vec3 terms[2], float r) {
+    float value = 0.0;
+    for (int i = 0; i < 2; i++) {
+        value += terms[i].x * exp(-pow(r / terms[i].y, terms[i].z));
+    }
+    return value;
+}
+
 float fbm(vec2 p) {
     float value = 0.0;
     float amplitude = 0.5;
@@ -100,61 +182,22 @@ void main() {
     float shade = smoothstep(0.42, 0.78, cloudNoise) * smoothstep(0.05, 0.55, uCloud) * (1.0 - 0.45 * uCloud);
     float light = uLight * breathe * (1.0 - 0.6 * shade);
 
-    /*
-     * The moon: lit from the sun's side, with a soft terminator and a faint
-     * earthshine. On the disc the terminator is placed in LONGITUDE on the lunar
-     * sphere — θ = asin(x′ / √(1 − y′²)) against the phase angle — so only the
-     * boundary between day and night is soft: no limb darkening, no hard rim.
-     * Around the disc the glow follows the limb it faces through a smooth
-     * function of direction (asin of x′ alone), and the two are blended over a
-     * band across the rim — the cusps never draw a line through the sky.
-     */
-    float lit = 1.0;
-    if (uKind == 1) {
-        vec2 q = p / 0.86;
-        float rq = length(q);
-        vec2 towards = normalize(vec2(uLimb.x, -uLimb.y) + vec2(1e-5));
-        float softness = 0.32;
-        float threshold = (uPhaseAngle - 1.5707963) * (1.0 + 2.0 * softness / 3.1415927);
-        vec2 inner = q / max(rq, 0.98);
-        float along = dot(inner, towards);
-        float across = dot(inner, vec2(-towards.y, towards.x));
-        float longitude = asin(clamp(along / sqrt(max(1.0 - across * across, 0.09)), -1.0, 1.0));
-        float onDisc = smoothstep(threshold - softness, threshold + softness, longitude);
-        float direction = asin(clamp(dot(q / max(rq, 1e-4), towards), -1.0, 1.0));
-        float aroundThreshold = (uPhaseAngle - 1.5707963) * (1.0 + 4.0 * softness / 3.1415927);
-        float around = smoothstep(aroundThreshold - 2.0 * softness, aroundThreshold + 2.0 * softness, direction);
-        lit = mix(0.07, 1.0, mix(onDisc, around, smoothstep(0.6, 1.1, rq)));
-    }
+    float phaseShade = 1.0 - (1.0 - ${MOON_UNLIT_FLOOR.toFixed(2)}) * (1.0 - moonLit(normalize(p + vec2(1e-5)) * 0.86)) * smoothstep(0.0, ${MOON_SHADE_REACH.toFixed(2)}, r);
 
-    /* Dark theme: a body of light. Light theme: a ring of coloured veil. */
     /*
-     * The sun is a fuller disc of light; the moon is as soft as the sun, never
-     * crisper: a near-gaussian body whose lit crescent fades into its own glow.
-     * Neither has a plateau — a flat top reads as a solid disc.
+     * Both themes draw a light from its radial profile (radialTerms): a body of
+     * light in the dark theme, a soft disc of pale colour in the light one. Never
+     * a ring: every term is centred on the light. The moon's phase only dims its
+     * unlit part; it never adds a band.
      */
-    float exponent = mix(uKind == 0 ? 3.2 : 2.3, 2.0, uSoft);
-    float core = exp(-pow(r / (uKind == 1 ? 1.05 : 1.0), exponent));
-    float bloom = (uKind == 1 ? 0.32 : 0.25) * exp(-pow(r / 1.7, 2.0)) * (1.0 + 0.7 * uSoft);
+    float core = exp(-pow(r / uDarkTerms[0].y, uDarkTerms[0].z));
     /* Translucent: the peak stays well under white, the page shows through. */
-    float emission = (core * lit + bloom * lit) * light * 0.62;
+    float emission = envelope(uDarkTerms, r) * phaseShade * light;
     vec3 darkRgb = uBody * emission;
-    float darkAlpha = emission * 0.22;
+    float darkAlpha = emission * ${DARK_ALPHA.toFixed(2)};
 
-    float sigma = mix(0.12, 0.30, uSoft);
-    float ring = exp(-0.5 * pow((r - 0.85) / sigma, 2.0));
-    /* A grey sky fills the ring into a diffuse disc: still a light, never a hole. */
-    float centre = (0.06 + 0.3 * uSoft) * (1.0 - smoothstep(0.0, 1.0 + 0.2 * uSoft, r));
-    float outer = 0.10 * exp(-pow((r - 1.15) / 0.4, 2.0));
-    float ringAlpha = (0.62 * ring * mix(0.3, 1.0, lit) + centre * lit + outer) * light;
-
-    /* The sun alone is a soft disc instead (sunDiscColour): full at the centre, no rim, no hole. */
-    float disc = exp(-pow(r / 0.95, mix(2.6, 2.0, uSoft)));
-    float discAlpha = (0.78 * disc + 0.12 * exp(-pow(r / 1.6, 2.0))) * light;
-
-    float isSun = uKind == 0 ? 1.0 : 0.0;
-    float lightAlpha = mix(ringAlpha, discAlpha, isSun);
-    vec3 lightRgb = mix(uRing, uDisc, isSun) * lightAlpha;
+    float lightAlpha = envelope(uLightTerms, r) * phaseShade * light;
+    vec3 lightRgb = uDisc * lightAlpha;
 
     vec3 rgb = mix(lightRgb, darkRgb, uDark);
     float alpha = mix(lightAlpha, darkAlpha, uDark);
@@ -163,7 +206,7 @@ void main() {
      * Clouds pass IN FRONT of the light: grey puffs that drift with the wind and
      * cover part of it — scattered when the sky is partly cloudy, a patchwork
      * when it is overcast. What makes « couvert » readable at a glance in the
-     * light theme, where the ring alone said little. Darker underneath, never a
+     * light theme, where the disc alone said little. Darker underneath, never a
      * hard edge: the same soft mask as everything else.
      */
     vec2 cp = p * vec2(0.9, 1.25) + vec2(uDrift * 0.5 + uTime * 0.018 * uMotion, uSeed * 1.7);
@@ -201,7 +244,7 @@ void main() {
     vec2 f = fract(cellPoint) - 0.5;
     float twinkle = pow(0.5 + 0.5 * sin(uTime * (1.5 + h * 2.5) + h * 40.0), 10.0);
     float sparkle = step(0.93, h) * exp(-dot(f, f) * 90.0) * twinkle * uCold * mask;
-    rgb += mix(uRing * 0.7, vec3(0.92, 0.96, 1.0), uDark) * sparkle;
+    rgb += mix(uTint * 0.7, vec3(0.92, 0.96, 1.0), uDark) * sparkle;
     alpha += sparkle * 0.7;
 
     /* Gusts: faint streaks of light race across. */
@@ -211,7 +254,7 @@ void main() {
     float run = fract(p.x * 0.25 + uDrift * 0.6 + rowHash);
     /* Soft and short: a breath of light that passes, never a ruled line. */
     float streak = exp(-across * across * 90.0) * smoothstep(0.0, 0.12, run) * smoothstep(0.32, 0.1, run) * step(0.7, rowHash) * uGust * (1.0 - smoothstep(0.2, 0.85, r)) * 0.11;
-    rgb += mix(uRing, vec3(0.9), uDark) * streak;
+    rgb += mix(uTint, vec3(0.9), uDark) * streak;
     alpha += streak * 0.6;
 
     /* Lightning, inside the light only, then the whole body lifts — gently. */
@@ -448,10 +491,14 @@ export function createRenderer() {
         gl.uniform1f(u.uWeight, light.weight);
         gl.uniform1i(u.uKind, light.kind === 'moon' ? 1 : light.kind === 'glow' ? 2 : 0);
         gl.uniform3fv(u.uBody, light.bodyRgb);
-        gl.uniform3fv(u.uRing, light.ringRgb);
-        gl.uniform3fv(u.uDisc, light.discRgb ?? light.ringRgb);
+        gl.uniform3fv(u.uTint, light.tintRgb);
+        gl.uniform3fv(u.uDisc, light.discRgb);
         gl.uniform1f(u.uLight, sky.light * light.intensity);
-        gl.uniform1f(u.uSoft, Math.min(1, sky.softness + (light.kind === 'glow' ? 0.8 : 0)));
+        const soft = lightSoftness(light.kind, sky);
+        const terms = radialTerms(light.kind, soft);
+        gl.uniform1f(u.uSoft, soft);
+        gl.uniform3fv(u.uLightTerms, terms.light.flat());
+        gl.uniform3fv(u.uDarkTerms, terms.dark.flat());
         gl.uniform1f(u.uCloud, sky.cloud);
         gl.uniform1f(u.uFog, sky.fog);
         gl.uniform1f(u.uFreezing, sky.freezing);
