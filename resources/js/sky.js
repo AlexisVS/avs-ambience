@@ -118,6 +118,20 @@ export function nightDiscColour(colour, sky) {
     };
 }
 
+/*
+ * The body of a light in the dark theme: a glow on a night page, not a lamp. Its
+ * own colour stopped at a mid lightness — the sun a warm ochre, never the pale
+ * beige that shone like a bulb on the night page (Alexis, 2026-12-20 : « la
+ * couleur est pas adapté pour le mode dark »), the moon and the glow a cold grey
+ * — so that, with the dark theme's emission (radialTerms), text laid over it
+ * keeps 4.5:1 and it stays under 3:1 against the page (tests/js/dark-glow).
+ */
+export function darkBodyColour(kind, colour) {
+    return kind === 'sun'
+        ? { l: Math.min(colour.l, 0.66), c: Math.min(0.11, colour.c + 0.04), h: colour.h }
+        : { l: Math.min(colour.l, 0.7), c: colour.c, h: colour.h };
+}
+
 /* OKLCH → linear sRGB (Björn Ottosson's OKLab matrices). */
 export function oklchToLinear({ l, c, h }) {
     const a = c * Math.cos((h * Math.PI) / 180);

@@ -16,7 +16,7 @@
  */
 
 import { createRenderer, EXTENT, radialEnvelope, radialTerms } from './renderer.js';
-import { backgroundMix, BACKGROUND_GLIDE_SECONDS, blendHue, canvasColour, clamp01, duskGradient, interfaceTheme, lerp, oklchToLinearInGamut, nightDiscColour, skyAt, smoothstep, sunDiscColour } from './sky.js';
+import { backgroundMix, BACKGROUND_GLIDE_SECONDS, blendHue, canvasColour, clamp01, darkBodyColour, duskGradient, interfaceTheme, lerp, oklchToLinearInGamut, nightDiscColour, skyAt, smoothstep, sunDiscColour } from './sky.js';
 import { approach, COLUMN_METRES, PLANES, planeFor, readableDrift, visualTargets } from './weather.js';
 import { boltChannel, nextStrikeDelay, seededRandom, strikeEnvelope } from './lightning.js';
 
@@ -101,20 +101,16 @@ function tintColour(colour, sky) {
     };
 }
 
-/* Without WebGL, the same lights as CSS gradients: full at the centre, fading outwards, never a ring. */
+/*
+ * Without WebGL, the same lights as CSS gradients, from the same radial terms:
+ * full at the centre, fading outwards, never a ring. The colours are already
+ * sRGB (bodyRgb, discRgb): they are not encoded a second time.
+ */
 export function fallbackGradient(light, dark) {
-    const w = light.weight;
+    const colour = (dark ? light.bodyRgb : light.discRgb).map((v) => Math.round(v * 255)).join(' ');
+    const terms = radialTerms(light.kind, 0)[dark ? 'dark' : 'light'];
     const pct = (k) => `${((k / EXTENT) * 100).toFixed(1)}%`;
-
-    if (dark) {
-        const body = toSrgb(light.bodyRgb).map((v) => Math.round(v * 255)).join(' ');
-
-        return `radial-gradient(circle closest-side, rgb(${body} / ${(0.7 * w).toFixed(3)}) 0%, rgb(${body} / ${(0.42 * w).toFixed(3)}) ${pct(0.7)}, rgb(${body} / ${(0.12 * w).toFixed(3)}) ${pct(1.25)}, transparent ${pct(2.4)})`;
-    }
-
-    const disc = light.discRgb.map((v) => Math.round(v * 255)).join(' ');
-    const terms = radialTerms(light.kind, 0).light;
-    const stops = [0, 0.4, 0.8, 1.2, 1.6, 2.2].map((r) => `rgb(${disc} / ${(radialEnvelope(terms, r) * w).toFixed(3)}) ${pct(r)}`);
+    const stops = [0, 0.4, 0.8, 1.2, 1.6, 2.2].map((r) => `rgb(${colour} / ${(radialEnvelope(terms, r) * light.weight).toFixed(3)}) ${pct(r)}`);
 
     return `radial-gradient(circle closest-side, ${stops.join(', ')}, transparent ${pct(2.8)})`;
 }
@@ -555,7 +551,7 @@ export function createSphere(root, { stage = 'lab', inputs, onFrame, onTheme, in
         for (const name of LIGHTS) {
             const light = lights[name];
             const colour = tintedColour(light.colour, name, sky);
-            light.bodyRgb = toSrgb(oklchToLinearInGamut(colour));
+            light.bodyRgb = toSrgb(oklchToLinearInGamut(darkBodyColour(name, colour)));
             light.tintRgb = toSrgb(oklchToLinearInGamut(tintColour(colour, sky)));
             light.discRgb = toSrgb(oklchToLinearInGamut(name === 'sun' ? sunDiscColour(colour, sky) : nightDiscColour(colour, sky)));
             light.intensity = INTENSITY[name];

@@ -19,6 +19,8 @@
 export const EXTENT = 3.0;
 export const MAX_SEGMENTS = 48;
 export const DARK_ALPHA = 0.22;
+/* The dark theme's emission at the centre of a light: 0.62 shone like a lamp; see darkBodyColour. */
+export const DARK_EMISSION = 0.35;
 export const MOON_UNLIT_FLOOR = 0.15;
 export const MOON_SHADE_REACH = 1.0;
 
@@ -33,13 +35,13 @@ export const lightSoftness = (kind, sky) => Math.min(1, sky.softness + (kind ===
  * outwards — never a ring (Alexis, 2026-12-20: « faut pas d'anneaux »). The light
  * theme used to draw a ring of coloured veil, darker than the page so as to be
  * seen; its lights are now soft discs, seen by their colour (sky.js, *DiscColour).
- * The dark theme's terms are the body of light it always drew.
+ * The dark theme's terms are the body of light it always drew, dimmer (DARK_EMISSION).
  */
 export function radialTerms(kind, soft) {
     const bloom = (kind === 'moon' ? 0.32 : 0.25) * (1 + 0.7 * soft);
     const dark = [
-        [0.62, kind === 'moon' ? 1.05 : 1.0, mix(kind === 'sun' ? 3.2 : 2.3, 2.0, soft)],
-        [0.62 * bloom, 1.7, 2.0],
+        [DARK_EMISSION, kind === 'moon' ? 1.05 : 1.0, mix(kind === 'sun' ? 3.2 : 2.3, 2.0, soft)],
+        [DARK_EMISSION * bloom, 1.7, 2.0],
     ];
     const light = {
         sun: [[0.78, 0.95, mix(2.6, 2.0, soft)], [0.12, 1.6, 2.0]],
